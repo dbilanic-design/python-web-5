@@ -1,0 +1,53 @@
+import aiohttp
+from datetime import datetime, timedelta
+
+class PrivatBankAPI:
+
+    BASE_URL = "https://api.privatbank.ua/p24api/exchange_rates?date="
+
+    async def fetch_day(self, session, date):
+        url = self.BASE_URL + date
+
+        try:
+            async with session.get(url) as response:
+                return await response.json()
+        except Exception:
+            return None
+
+    async def get_exchange(self, days, currencies):
+        if days > 10:
+            raise ValueError("Max allowed days is 10")
+
+        result = []
+
+        async with aiohttp.ClientSession() as session:
+            tasks = []
+
+            for i in range(days):
+                date = (datetime.now() - timedelta(days=i)).strftime("%d.%m.%Y")
+                tasks.append(self.fetch_day(session, date))
+
+            responses = await asyncio.gather(*tasks)
+
+        for response in responses:
+            if not response:
+                continue
+
+            day_data = {
+                response["date"]: self._extract(response, currencies)
+            }
+            result.append(day_data)
+
+        return result
+
+    def _extract(self, data, currencies):
+        result = {}
+
+        for item in data.get("exchangeRate", []):
+            if item.get("currency") in currencies:
+                result[item["currency"]] = {
+                    "sale": item.get("saleRate"),
+                    "purchase": item.get("purchaseRate")
+                }
+
+        return result
